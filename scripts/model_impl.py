@@ -1,10 +1,13 @@
 MAX8 = (2**8) - 1
 MAX16 = (2**16) - 1
 MAX32 = (2**32) - 1
-
+MAX64 = (2**64) - 1
 
 
 # lfsrN: multiply by a^-1 in GF(2^N), same fields as model_impl_dec.py
+def lfsr64(x: int) -> int:
+    return ((x >> 1) ^ (-(x & 1) & 0xD800000000000000)) & MAX64  # 0x1B000000000000001 >> 1
+
 def lfsr32(x):
     return ((x >> 1) ^ (-(x&1) & 0x80200003)) & MAX32  # 0x100400007 >> 1
 
@@ -19,6 +22,7 @@ def lfsr8(x):  # 0x11D >> 1
 def encode8(data):  return compute(data, lfsr8)
 def encode16(data): return compute(data, lfsr16)
 def encode32(data): return compute(data, lfsr32)
+def encode64(data): return compute(data, lfsr64)
 
 def compute(data, lfsr):
     c0, c1 = 0, 0
@@ -54,6 +58,7 @@ def decode_generic(data, c0, c1, lfsr_func):
 def decode8(data, c0, c1):  return decode_generic(data, c0, c1, lfsr8)
 def decode16(data, c0, c1): return decode_generic(data, c0, c1, lfsr16)
 def decode32(data, c0, c1): return decode_generic(data, c0, c1, lfsr32)
+def decode64(data, c0, c1): return decode_generic(data, c0, c1, lfsr64)
 
 
 
@@ -84,6 +89,15 @@ def permute32(arr, pattern = None, idx = None):
         pattern = MAX32
     a[idx] = a[idx] ^ pattern
     return array.array("L", a)
+
+def permute64(arr, pattern = None, idx = None):
+    a = list(arr[:])
+    if idx is None:
+        idx = random.choice(range(len(a)))
+    if pattern is None:
+        pattern = MAX64
+    a[idx] = a[idx] ^ pattern
+    return array.array("Q", a)
 
 
 
@@ -119,6 +133,19 @@ def testu32(u8s=None):
     assert r >= 0, "failed to recover 1-4 bytes - pattern = %.08x" % bit_pattern
     assert list(out_) == u32s.tolist(), "Expected [%s] but got [%s]" % (out_, list(u32s))
 
+def testu64(u8s=None):
+    if u8s is None:
+        u8s = random.randbytes(8*4)
+    u64s = array.array("Q", u8s)
+    c0,c1 = encode64(u64s)
+    bit_pattern = random.getrandbits(64)
+    x = permute64(u64s, pattern = bit_pattern)
+    r, out_ = decode64(x, c0, c1)
+    assert r >= 0, "failed to recover 1-8 bytes - pattern = %.16x" % bit_pattern
+    assert list(out_) == u64s.tolist(), "Expected [%s] but got [%s]" % (out_, list(u64s))
+
+
+
 def test_check(encode, decode, bits):
     data = [random.getrandbits(bits) for _ in range(8)]
     c = list(encode(data))
@@ -138,11 +165,15 @@ from tqdm import tqdm as progress
 testu8(bytes("hej mor!", "utf-8"))
 testu16(bytes("hej mor!", "utf-8"))
 testu32(bytes("hej mor!", "utf-8"))
+testu64(bytes("hej mor!", "utf-8"))
 
 for i in progress(range(1000000)):
     testu8()
     testu16()
     testu32()
+    testu64()
     test_check(encode8, decode8, 8)
     test_check(encode16, decode16, 16)
     test_check(encode32, decode32, 32)
+    test_check(encode64, decode64, 64)
+

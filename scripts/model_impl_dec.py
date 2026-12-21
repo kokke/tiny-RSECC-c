@@ -45,9 +45,12 @@ class Field:
         return self.mul(a, r)
 
 
-GF8 = Field(8, 0x11D)            # x^8 + x^4 + x^3 + x^2 + 1
-GF16 = Field(16, 0x1100B)        # x^16 + x^12 + x^3 + x + 1
-GF32 = Field(32, 0x100400007)    # x^32 + x^22 + x^2 + x + 1
+
+GF8  = Field(8,  0x11D)               # x^8 + x^4 + x^3 + x^2 + 1
+GF16 = Field(16, 0x1100B)             # x^16 + x^12 + x^3 + x + 1
+GF32 = Field(32, 0x100400007)         # x^32 + x^22 + x^2 + x + 1
+GF64 = Field(64, 0x1B000000000000001) # x^63 + x^61 + x^60 + 1
+
 
 
 
@@ -135,11 +138,13 @@ def test(F, data=None, k=None):
 
 if __name__ == "__main__":
     import array
+    from tqdm import tqdm as progress
 
     msg = bytes("hej mor!", "utf-8")
     test(GF8, list(msg), 2)
     test(GF16, array.array("H", msg).tolist(), 2)
     test(GF32, array.array("I", msg).tolist(), 2)
+    test(GF64, array.array("Q", msg).tolist(), 2)
 
     # Max-length message, errors at both ends of the codeword.
     data = [random.getrandbits(8) for _ in range(GF8.max_len)]
@@ -147,7 +152,7 @@ if __name__ == "__main__":
     r, d, c = decode(GF8, [data[0] ^ 1] + data[1:], check[:3] + [check[3] ^ 1])
     assert r == 2 and d == data and c == check
 
-    for i in range(10000):
-        for F in (GF8, GF16, GF32):
+    for i in progress(range(100000)):
+        for F in (GF8, GF16, GF32, GF64):
             test(F)
     print("OK")

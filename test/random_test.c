@@ -1,8 +1,16 @@
-/* Monte Carlo test of decoder behavior beyond the correction radius.
- * For each code, payload length and error count w, inject w random nonzero symbol errors at distinct random
- * symbol positions (data and check) and classify the decoder outcome. Prints CSV for scripts/rs_stats.py.
- * Usage: random_test [max_samples_per_row] [seed]. Without arguments it runs a quick self-check and prints nothing.
- */
+/*
+
+Monte Carlo test of decoder behavior beyond the correction radius.
+
+For each code, payload length and error count w, inject w random nonzero symbol errors at distinct random
+symbol positions (data and check) and classify the decoder outcome. Outputs a CSV consumed by scripts/rs_stats.py.
+ 
+Usage:
+
+  random_test [max_samples_per_row] [seed]       Without args it runs a quick self-check and outputs nothing.
+
+*/
+
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -31,13 +39,13 @@ typedef struct
 
 static const code codes[] =
 {
-  // NAME    ENCODE-FUNCTION      DECODE-FUNCTION      SYM    NCHK  T
-  { "sec8",  rs_ecc_sec8_encode,  rs_ecc_sec8_decode,  1,     2,    1, { 4,  16,   64,    255 } },
-  { "sec16", rs_ecc_sec16_encode, rs_ecc_sec16_decode, 2,     2,    1, { 16, 1024, 16384, 131070 } },
-  { "sec32", rs_ecc_sec32_encode, rs_ecc_sec32_decode, 4,     2,    1, { 16, 1024, 65536 } },
-  { "dec8",  rs_ecc_dec8_encode,  rs_ecc_dec8_decode,  1,     4,    2, { 4,  16,   64,    251 } },
-  { "dec16", rs_ecc_dec16_encode, rs_ecc_dec16_decode, 2,     4,    2, { 16, 1024, 16384, 131062 } },
-  { "dec32", rs_ecc_dec32_encode, rs_ecc_dec32_decode, 4,     4,    2, { 16, 1024, 65536 } },
+  // NAME    ENCODE-FUNCTION      DECODE-FUNCTION      SYM    NCHK  T    PAYLOAD LENGTHS
+  { "sec8",  rs_ecc_sec8_encode,  rs_ecc_sec8_decode,  1,     2,    1,   { 4,  16,   64,    255    } },
+  { "sec16", rs_ecc_sec16_encode, rs_ecc_sec16_decode, 2,     2,    1,   { 16, 1024, 16384, 131070 } },
+  { "sec32", rs_ecc_sec32_encode, rs_ecc_sec32_decode, 4,     2,    1,   { 16, 1024, 65536         } },
+  { "dec8",  rs_ecc_dec8_encode,  rs_ecc_dec8_decode,  1,     4,    2,   { 4,  16,   64,    251    } },
+  { "dec16", rs_ecc_dec16_encode, rs_ecc_dec16_decode, 2,     4,    2,   { 16, 1024, 16384, 131062 } },
+  { "dec32", rs_ecc_dec32_encode, rs_ecc_dec32_decode, 4,     4,    2,   { 16, 1024, 65536         } },
 };
 
 static uint8_t org[MAX_BUF];
