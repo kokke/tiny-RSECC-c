@@ -7,7 +7,14 @@ symbol positions (data and check) and classify the decoder outcome. Outputs a CS
  
 Usage:
 
-  random_test [max_samples_per_row] [seed]       Without args it runs a quick self-check and outputs nothing.
+  random_test [max_samples_per_row] [seed] [jobs] [byte_budget] [progress]   Without args it runs a quick self-check and outputs nothing.
+
+byte_budget caps the bytes decoded per row (samples * codeword bytes), limiting samples for long payloads. 0 = no cap.
+
+With jobs > 1 this process does 1/jobs of the work (samples, byte budget and min samples), so jobs processes with
+distinct seeds can run in parallel and their CSVs be summed per row (see `make stats`).
+
+progress = 1 prints percentage done (by bytes decoded) to stderr.
 
 */
 
@@ -20,7 +27,7 @@ Usage:
 #include "rs_ecc.h"
 
 #define MAX_BUF       (131070 + 16)
-#define BYTE_BUDGET   2000000000LL // max bytes decoded per row, caps samples for long payloads
+#define BYTE_BUDGET   2000000000LL // default byte_budget
 #define MIN_SAMPLES   1000
 
 typedef rs_status (*enc_fn)(const uint8_t*, int, uint8_t*);
@@ -82,30 +89,65 @@ static void inject(int sym, int n, int w)
   }
 }
 
+static long long row_samples(int nbytes, long long max_samples, long long budget, long long min_samples)
+{
+  long long samples = max_samples;
+  if ((budget > 0) && ((samples * nbytes) > budget)) samples = budget / nbytes;
+  if (samples < min_samples) samples = min_samples;
+  return samples;
+}
+
+static int max_w(const code* cd, int n)
+{
+  return ((cd->t + 4) < n) ? (cd->t + 4) : n;
+}
+
 int main(int argc, char* argv[])
 {
-  long long max_samples = (argc > 1) ? atoll(argv[1]) : 2000;
-  rng_state = (argc > 2) ? strtoull(argv[2], NULL, 0) : (uint64_t)time(0);
+  long long max_samples = (argc > 1) ? atoll(argv[1])             : 2000;
+  uint64_t seed         = (argc > 2) ? strtoull(argv[2], NULL, 0) : (uint64_t)time(0);
+  long long jobs        = (argc > 3) ? atoll(argv[3])             : 1;
+  long long budget      = ((argc > 4) ? atoll(argv[4]) : BYTE_BUDGET) / jobs;
+  long long min_samples = (MIN_SAMPLES + jobs - 1) / jobs;
+  int progress          = (argc > 5) && atoi(argv[5]);
 
-  int csv = argc > 1;
-  if (csv) printf("code,sym_bits,check_syms,t,len_bytes,n_syms,w,samples,corrected,undetected,miscorrected,detected\n");
+  assert(jobs >= 1);
+  rng_state = seed;
+  max_samples = (max_samples + jobs - 1) / jobs;
 
+  if (progress) fprintf(stderr, "Calculating error statistics\n");
+
+  int csv = (argc > 1);
+  if (csv) printf("code,sym_bits,check_syms,t,len_bytes,n_syms,w,samples,corrected,undetected,miscorrected,detected,seed\n");
+
+  const size_t ncodes = sizeof(codes) / sizeof(codes[0]);
   size_t c;
-  for (c = 0; c < sizeof(codes) / sizeof(codes[0]); ++c)
+  int li;
+
+  // total bytes to decode, for progress
+  long long total = 0, done = 0;
+  int permille = -1;
+  for (c = 0; c < ncodes; ++c)
+  {
+    for (li = 0; codes[c].lens[li] != 0; ++li)
+    {
+      int nbytes = codes[c].lens[li] + (codes[c].sym * codes[c].nchk);
+      total += row_samples(nbytes, max_samples, budget, min_samples) * nbytes * max_w(&codes[c], nbytes / codes[c].sym);
+    }
+  }
+
+  for (c = 0; c < ncodes; ++c)
   {
     const code* cd = &codes[c];
-    int li;
     for (li = 0; cd->lens[li] != 0; ++li)
     {
       int len = cd->lens[li];
       int nbytes = len + (cd->sym * cd->nchk);
       int n = nbytes / cd->sym;
-      long long samples = max_samples;
-      if ((samples * nbytes) > BYTE_BUDGET) samples = BYTE_BUDGET / nbytes;
-      if (samples < MIN_SAMPLES) samples = MIN_SAMPLES;
+      long long samples = row_samples(nbytes, max_samples, budget, min_samples);
 
       int w;
-      for (w = 1; (w <= cd->t + 4) && (w <= n); ++w)
+      for (w = 1; w <= max_w(cd, n); ++w)
       {
         long long cnt[4] = { 0 }; // corrected, undetected, miscorrected, detected
         long long s;
@@ -113,6 +155,12 @@ int main(int argc, char* argv[])
         {
           if ((s % 256) == 0)
           {
+            int pm = (int)(((done + (s * nbytes)) * 1000) / total);
+            if (progress && (pm != permille))
+            {
+              permille = pm;
+              fprintf(stderr, "\x1b[2K\r%.01f%% done", pm / 10.0); // VT100 Escape sequence to clear line: ^[[2K
+            }
             int i;
             for (i = 0; i < len; ++i) org[i] = (uint8_t)rng();
             assert(RS_OK == cd->enc(org, len, &org[len]));
@@ -128,11 +176,14 @@ int main(int argc, char* argv[])
         }
         // within the correction radius everything must be corrected, beyond it nothing can be
         assert((w <= cd->t) ? (cnt[0] == samples) : (cnt[0] == 0));
-        if (csv) printf("%s,%d,%d,%d,%d,%d,%d,%lld,%lld,%lld,%lld,%lld\n", cd->name, 8 * cd->sym, cd->nchk, cd->t, len, n, w, samples, cnt[0], cnt[1], cnt[2], cnt[3]);
+        done += samples * nbytes;
+        if (csv) printf("%s,%d,%d,%d,%d,%d,%d,%lld,%lld,%lld,%lld,%lld,%llu\n", cd->name, 8 * cd->sym, cd->nchk, cd->t, len, n, w, samples, cnt[0], cnt[1], cnt[2], cnt[3], (unsigned long long)seed);
         fflush(stdout);
       }
     }
   }
 
+  if (progress) fprintf(stderr, "\x1b[2K\r100.0%% done\nWaiting for other processes to finish...\n");
   return 0;
 }
+

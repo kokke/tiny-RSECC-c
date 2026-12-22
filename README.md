@@ -1,3 +1,5 @@
+![CI](https://github.com/kokke/tiny-RSECC-c/actions/workflows/c-cpp.yml/badge.svg)
+
 # tiny-RSECC-c
 
 ## A small Reed-Solomon ECC implementation in C
@@ -108,7 +110,7 @@ stats                          Calculate statistics
 clean                          Clean up build artifacts etc.
 ```
 
-`make stats` (needs python3, takes a few minutes) runs a Monte Carlo test of the decoders beyond their correction radius and compares miscorrection / detection rates with exact theory for MDS codes, see [STATISTICS.md](STATISTICS.md). `SAMPLES=N` sets the max samples per row (default 1000000).
+`make stats` (needs python3, takes a few minutes) runs a Monte Carlo test of the decoders beyond their correction radius and compares miscorrection / detection rates with exact theory for MDS codes, see [STATISTICS.md](STATISTICS.md). `SAMPLES=N` sets the max samples per row (default 10000000).
 
 Variants can be enabled or removed individually with `RS_SEC8_ENABLED`, `RS_SEC16_ENABLED`, `RS_SEC32_ENABLED`, `RS_DEC8_ENABLED`, `RS_DEC16_ENABLED` and `RS_DEC32_ENABLED` (default 1), e.g. `gcc -DRS_DEC16_ENABLED=0 -c src/rs_ecc.c`.
 

@@ -3,6 +3,8 @@ Compare Monte Carlo decoder statistics (CSV from build/random_test) with exact t
 
 Usage: python3 scripts/rs_stats.py <results.csv> <doc.md>
 
+The CSV may be the concatenation of several random_test runs with distinct seeds; rows for the same (code, len, w) are summed.
+
 Only the part of <doc.md> between BEGIN_MARK and END_MARK is replaced; the rest of the document is hand-written.
 
 Theory: every code here is MDS [n, n-r, r+1] over GF(q) (shortened codes are still MDS), decoded by a bounded-distance decoder with radius t = r/2.
@@ -70,12 +72,30 @@ def fmt(p):
     return f"{p:.2e}"
 
 
-def results(rows):
+COUNTS = ("samples", "corrected", "undetected", "miscorrected", "detected")
+
+
+def merge(rows):
+    """Sum counts of rows with the same (code, len_bytes, w), keeping first-seen order. Returns (rows, seeds)."""
+    merged, seeds = {}, set()
+    for row in rows:
+        seeds.add(int(row["seed"]))
+        key = (row["code"], row["len_bytes"], row["w"])
+        if key not in merged:
+            merged[key] = dict(row)
+        else:
+            for c in COUNTS:
+                merged[key][c] = str(int(merged[key][c]) + int(row[c]))
+    return list(merged.values()), seeds
+
+
+def results(rows, seeds):
     """Markdown tables comparing observed outcome rates with theory. Returns (markdown, number of deviating rows)"""
     out = []
     p = out.append
     bad = 0
 
+    p(f"{len(seeds)} parallel job(s), seeds {min(seeds)}..{max(seeds)}.\n")
     p(f"`z` is the largest of the three per-outcome deviations `(observed - expected) / sigma` (binomial). Rows with `|z| >= {Z_LIMIT}` are flagged with **!**. "
       "For expected counts well below 1 the normal approximation is crude, but an implementation bug typically shows up as a deviation of many sigma.")
 
@@ -117,7 +137,7 @@ def main():
     if begin < 0 or end < begin:
         sys.exit(f"{doc_path}: missing '{BEGIN_MARK}' / '{END_MARK}' markers")
 
-    md, bad = results(rows)
+    md, bad = results(*merge(rows))
     with open(doc_path, "w") as f:
         f.write(doc[:begin + len(BEGIN_MARK)] + "\n" + md + "\n" + doc[end:])
     return 1 if bad else 0
