@@ -12,7 +12,7 @@ static uint16_t ld16(const uint8_t* p)
 static void st16(uint8_t* p, uint16_t v)
 {
     p[0] = (uint8_t)v;
-    p[1] = (uint8_t)(v >> 8);
+    p[1] = (uint8_t)(v >> 8U);
 }
 
 #endif
@@ -32,9 +32,9 @@ static uint32_t ld32(const uint8_t* p)
 static void st32(uint8_t* p, uint32_t v)
 {
     p[0] = (uint8_t)v;
-    p[1] = (uint8_t)(v >> 8);
-    p[2] = (uint8_t)(v >> 16);
-    p[3] = (uint8_t)(v >> 24);
+    p[1] = (uint8_t)(v >> 8U);
+    p[2] = (uint8_t)(v >> 16U);
+    p[3] = (uint8_t)(v >> 24U);
 }
 
 #endif
@@ -46,7 +46,7 @@ static void st32(uint8_t* p, uint32_t v)
 
 static uint8_t sec8_lfsr(uint8_t x)
 {
-    return (x >> 1) ^ (-(x & 1) & 0x8E);
+    return (x >> 1U) ^ (-(x & 1U) & 0x8E);
 }
 
 static void sec8_compute(const uint8_t* data, int data_len, uint8_t* out_c0, uint8_t* out_c1)
@@ -115,7 +115,7 @@ rs_status rs_ecc_sec8_decode(uint8_t* data, int len, uint8_t check[2], rs_fix* f
 
 static uint16_t sec16_lfsr(uint16_t x)
 {
-    return (x >> 1) ^ (-(x & 1) & 0x8805); // 0x8805 = 0x1100B >> 1
+    return (x >> 1U) ^ (-(x & 1U) & 0x8805); // 0x8805 = 0x1100B >> 1
 }
 
 // XOR the nb low bytes of e into codeword bytes p.. (data || check)
@@ -173,7 +173,7 @@ rs_status rs_ecc_sec16_decode(uint8_t* data, int len, uint8_t check[4], rs_fix* 
     s0 ^= ld16(&check[0]);
     s1 ^= ld16(&check[2]);
 
-    rs_fix tmp;
+    rs_fix tmp = {0};
     int n = 0;
     if (s0 && s1)
     {
@@ -218,7 +218,7 @@ rs_status rs_ecc_sec16_decode(uint8_t* data, int len, uint8_t check[4], rs_fix* 
 
 static uint32_t sec32_lfsr(uint32_t x)
 {
-    return (x >> 1) ^ (-(x & 1) & 0x80200003);
+    return (x >> 1U) ^ (-(x & 1U) & 0x80200003);
 }
 
 static void sec32_compute(const uint8_t* data, int data_len, uint32_t* out_c0, uint32_t* out_c1)
@@ -277,7 +277,7 @@ rs_status rs_ecc_sec32_decode(uint8_t* data, int len, uint8_t check[8], rs_fix* 
     s0 ^= ld32(&check[0]);
     s1 ^= ld32(&check[4]);
 
-    rs_fix tmp;
+    rs_fix tmp = {0};
     int n = 0;
 
     if (s0 && s1)
@@ -355,7 +355,7 @@ rs_status rs_ecc_sec32_decode(uint8_t* data, int len, uint8_t check[8], rs_fix* 
 
 static uint8_t gf8_mul_a(uint8_t x)
 {
-    return (x << 1) ^ (-(x >> 7) & 0x1D);
+    return (x << 1U) ^ (-(x >> 7U) & 0x1D);
 }
 
 static uint8_t gf8_mul(uint8_t a, uint8_t b)
@@ -363,8 +363,8 @@ static uint8_t gf8_mul(uint8_t a, uint8_t b)
     uint8_t p = 0;
     while (b != 0)
     {
-        p ^= -(b & 1) & a;
-        b >>= 1;
+        p ^= -(b & 1U) & a;
+        b >>= 1U;
         a = gf8_mul_a(a);
     }
     return p;
@@ -489,7 +489,7 @@ rs_status rs_ecc_dec8_decode(uint8_t* data, int len, uint8_t check[4], rs_fix* f
     // e0 + e1 = S0, e0*X0 + e1*X1 = S1
     uint8_t e = want == 1 ? S[0]
               : gf8_div(S[1] ^ gf8_mul(S[0], X[1]), X[0] ^ X[1]);
-    rs_fix tmp;
+    rs_fix tmp = {0};
     int i;
     for (i = 0; i < want; ++i)
     {
@@ -511,14 +511,14 @@ rs_status rs_ecc_dec8_decode(uint8_t* data, int len, uint8_t check[4], rs_fix* f
 
 static uint16_t gf16_mul_a(uint16_t x)
 {
-    return (x << 1) ^ (-(x >> 15) & 0x100B);
+    return (x << 1U) ^ (-(x >> 15U) & 0x100B);
 }
 
 static uint16_t gf16_mul(uint16_t a, uint16_t b)
 {
     uint16_t p = 0;
-    for (; b; b >>= 1, a = gf16_mul_a(a))
-        p ^= -(b & 1) & a;
+    for (; b; b >>= 1U, a = gf16_mul_a(a))
+        p ^= -(b & 1U) & a;
     return p;
 }
 
@@ -661,10 +661,10 @@ rs_status rs_ecc_dec16_decode(uint8_t* data, int len, uint8_t check[8], rs_fix* 
     // The zero-padded high byte of an odd tail can never be in error
     int i;
     for (i = 0; i < want; ++i)
-        if ((len & 1) && (at[i] == nw - 1) && ((e[i] >> 8) != 0))
+        if ((len & 1) && (at[i] == nw - 1) && ((e[i] >> 8U) != 0))
             return RS_UNCORRECTABLE;
 
-    rs_fix tmp;
+    rs_fix tmp = {0};
     int k = 0;
     for (i = 0; i < want; ++i)
     {
@@ -690,7 +690,7 @@ rs_status rs_ecc_dec16_decode(uint8_t* data, int len, uint8_t check[8], rs_fix* 
 
 static uint32_t gf32_mul_a(uint32_t x)
 {
-    return (x << 1) ^ (-(x >> 31) & 0x00400007);
+    return (x << 1U) ^ (-(x >> 31U) & 0x00400007);
 }
 
 static uint32_t gf32_mul(uint32_t a, uint32_t b)
@@ -698,8 +698,8 @@ static uint32_t gf32_mul(uint32_t a, uint32_t b)
     uint32_t p = 0;
     while (b != 0)
     {
-        p ^= -(b & 1) & a;
-        b >>= 1;
+        p ^= -(b & 1U) & a;
+        b >>= 1U;
         a = gf32_mul_a(a);
     }
     return p;
@@ -842,7 +842,7 @@ rs_status rs_ecc_dec32_decode(uint8_t* data, int len, uint8_t check[16], rs_fix*
         if ((tail != 0) && (at[i] == (nw - 1)) && ((e[i] >> (8 * tail)) != 0))
             return RS_UNCORRECTABLE;
 
-    rs_fix tmp;
+    rs_fix tmp = {0};
     int k = 0;
     for (i = 0; i < want; ++i)
     {
